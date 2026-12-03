@@ -1,0 +1,29 @@
+```mermaid
+flowchart TD
+    A["Start run"] --> B["validate_input_data_keys + validate_solver_params"]
+    B --> C["load_problem_data: V, E, Aij, wij"]
+    C --> D["validate_matrices: symmetric, binary, zero diagonal, w>=0"]
+    D --> E["get_with_default for every solver_param (defaults logged)"]
+    E --> F["save_input_snapshot -> additional_output/input_used.json"]
+    F --> G["build_edge_set + validate_edge_count + build_edge_weights + compute_degrees + W"]
+    G --> H["build_qubo: linear -d_i, quadratic 2*w_ij (dimod BQM)"]
+    H --> I["Stage 1: SimulatedAnnealingSampler.sample"]
+    I --> J{"SA sampleset empty?"}
+    J -- yes --> J2["Raise RuntimeError"]
+    J -- no --> K["Stage 2: TabuSampler.sample with initial_states = SA population"]
+    K --> L{"Tabu sampleset empty?"}
+    L -- yes --> L2["Raise RuntimeError"]
+    L -- no --> M["Select best of SA / Tabu -> x*"]
+    M --> N{"break_symmetry and x_1 = 1?"}
+    N -- yes --> O["Flip all labels so x_1 = 0"]
+    N -- no --> P
+    O --> P["calculate_cut -> CutSize, E_cut; Q_x = -CutSize; Efficiency = CutSize / W"]
+    P --> Q{"bqm.energy(x*) == Q_x?"}
+    Q -- no --> Q2["Raise RuntimeError (formulation mismatch)"]
+    Q -- yes --> R["save_metadata_json"]
+    R --> S{"generate_plots?"}
+    S -- yes --> T["graph_partition.png, qubo_matrix.png, energy_distribution.png, solution_summary.png"]
+    S -- no --> U
+    T --> U["Return x, V_A, V_B, E_cut, Q_x, CutSize, Efficiency"]
+    U --> V["End run"]
+```

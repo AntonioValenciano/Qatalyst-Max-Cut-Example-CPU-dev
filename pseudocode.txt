@@ -1,0 +1,75 @@
+QCentroid Max-Cut Solver (annealing-guided tabu search) — Pseudocode
+====================================================================
+
+FUNCTION run(input_data, solver_params, extra_arguments):
+
+    # 1. Contract validation (reject unknown keys loudly)
+    validate_input_data_keys(input_data)
+    validate_solver_params(solver_params)
+
+    # 2. Load the instance: V, optional E, A_ij, w_ij (w_ij defaults to A_ij)
+    V, E_declared, A, W_mat <- load_problem_data(input_data)
+    validate_matrices(V, A, W_mat)          # symmetric, binary, zero diagonal, w >= 0
+
+    # 3. Solver parameters (omitted keys default AND are logged)
+    sa_num_reads, sa_num_sweeps            <- get_with_default(...)
+    tabu_num_reads, tabu_tenure,
+    tabu_timeout_ms, tabu_num_restarts     <- get_with_default(...)
+    seed, break_symmetry,
+    vertex_index_base, generate_plots      <- get_with_default(...)
+    CHECK sa_num_reads >= 1, tabu_num_reads >= 1, vertex_index_base in {0,1}
+
+    # 4. Traceability snapshot (always, excludes extra_arguments)
+    save_input_snapshot(input_data, solver_params) -> additional_output/input_used.json
+
+    # 5. Graph structures
+    edges   <- build_edge_set(V, A)                 # E = {(i,j): i<j, A_ij = 1}
+    validate_edge_count(E_declared, edges)          # raise on |E| mismatch
+    weights <- build_edge_weights(edges, W_mat)     # w_ij on edges (0 -> 1 fallback)
+    degrees <- compute_degrees(V, weights)          # d_i = sum_{j in N(i)} w_ij
+    W       <- sum(weights)
+
+    # 6. Exact QUBO:  min Q(x) = 2*sum w_ij x_i x_j - sum d_i x_i
+    bqm, Q_matrix <- build_qubo(V, weights, degrees)   # linear = -d_i, quadratic = 2*w_ij
+
+    # 7. Stage 1 — simulated annealing (local CPU)
+    sa_sampleset <- SimulatedAnnealingSampler.sample(bqm, sa_num_reads, sa_num_sweeps, seed)
+    IF sa_sampleset empty: RAISE RuntimeError
+    sa_best_energy <- sa_sampleset.first.energy
+
+    # 8. Stage 2 — tabu search seeded with the annealing population
+    tabu_sampleset <- TabuSampler.sample(bqm,
+                                         initial_states = sa_sampleset,
+                                         initial_states_generator = "tile",
+                                         num_reads = tabu_num_reads,
+                                         tenure = tabu_tenure (clamped / omitted if null),
+                                         timeout = tabu_timeout_ms,
+                                         num_restarts = tabu_num_restarts,
+                                         seed = seed)
+    IF tabu_sampleset empty: RAISE RuntimeError
+    tabu_best_energy <- tabu_sampleset.first.energy
+
+    # 9. Best overall configuration x*
+    x* <- argmin energy over {sa_sampleset.first, tabu_sampleset.first}
+    IF break_symmetry AND x*[1] == 1: x* <- 1 - x*     # C(x) = C(1-x)
+
+    # 10. Evaluate solution
+    CutSize, cut_edges <- calculate_cut(x*, weights)   # sum w_ij over x_i != x_j
+    Q_x        <- -CutSize
+    Efficiency <- CutSize / W  (0 if W = 0)
+    V_A, V_B   <- build_partitions(x*, vertex_index_base)
+    E_cut      <- cut_edges relabelled with vertex_index_base
+    CHECK bqm.energy(x*) == Q_x  ELSE RAISE RuntimeError
+
+    # 11. Assets
+    save_metadata_json(metrics, degrees, assignment, per-stage energies, timings)
+    IF generate_plots:
+        save_graph_partition_plot()      -> graph_partition.png
+        save_qubo_matrix_plot()          -> qubo_matrix.png
+        save_energy_distribution_plot()  -> energy_distribution.png
+        save_solution_summary_plot()     -> solution_summary.png
+
+    # 12. Schema-compliant output
+    RETURN { x, V_A, V_B, E_cut, Q_x, CutSize, Efficiency }
+
+END FUNCTION

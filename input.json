@@ -1,0 +1,32 @@
+{
+  "data": {
+    "Aij": [
+      [0, 1, 1, 0, 0],
+      [1, 0, 0, 1, 0],
+      [1, 0, 0, 1, 1],
+      [0, 1, 1, 0, 1],
+      [0, 0, 1, 1, 0]
+    ],
+    "E": 6,
+    "V": 5,
+    "wij": [
+      [0, 1, 1, 0, 0],
+      [1, 0, 0, 1, 0],
+      [1, 0, 0, 1, 1],
+      [0, 1, 1, 0, 1],
+      [0, 0, 1, 1, 0]
+    ]
+  },
+  "solver_params": {
+    "sa_num_reads": 100,
+    "sa_num_sweeps": 1000,
+    "tabu_num_reads": 10,
+    "tabu_tenure": null,
+    "tabu_timeout_ms": 100,
+    "tabu_num_restarts": 1000000,
+    "seed": 42,
+    "break_symmetry": true,
+    "vertex_index_base": 1,
+    "generate_plots": true
+  }
+}
